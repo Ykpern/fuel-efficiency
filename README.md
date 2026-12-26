@@ -8,20 +8,25 @@ Fuel efficiency should be weighted by the distance travelled rather than by trea
 
 The analysis aggregates trip distance and fuel, then calculates litres per 100 km. The budget module groups trips by vehicle, estimates the baseline fuel requirement for that distance and reports deviations and positive excess consumption.
 
-```mermaid
-flowchart TD
-    A["Trip distance and fuel"]
-    B["Aggregate distance-weighted usage"]
-    C["Compare against baseline"]
-    D["Fleet consumption report"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["CLI or local HTTP response"]
-```
+### Vehicle fuel variance
 
-The two branches use the same input. `fuel_budget.py` contributes its own findings to the report assembled by `fleet_efficiency.py`, so the results can be inspected side by side.
+The budget analysis groups by vehicle and uses total distance as the denominator; positive per-vehicle variances form the illustrative excess estimate.
+
+```mermaid
+flowchart LR
+    A["Trip records and baseline"] --> B{"Valid distance and fuel?"}
+    B -->|No| X["Reject invalid trip"]
+    B -->|Yes| C["Accumulate kilometres and litres by vehicle"]
+    C --> D["Compute litres per 100 km"]
+    C --> E["Expected litres from baseline"]
+    E --> F["Actual minus expected litres"]
+    D --> G["Vehicle efficiency row"]
+    F --> G
+    G --> H["Rank rows by fuel variance"]
+    F --> I["Sum positive variances"]
+    H --> J["Fleet comparison"]
+    I --> J
+```
 
 ## Getting started
 
