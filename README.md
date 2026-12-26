@@ -1,12 +1,28 @@
 # Fuel Efficiency Analytics
 
-[![Tests](https://github.com/Ykpern/fuel-efficiency/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/fuel-efficiency/actions/workflows/tests.yml)
-
 Fuel efficiency should be weighted by the distance travelled rather than by treating every trip equally. The project compares vehicles and fleet totals against an explicit baseline.
 
-## How it works
+[![Tests](https://github.com/Ykpern/fuel-efficiency/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/fuel-efficiency/actions/workflows/tests.yml)
+
+## A fleet total can conceal a vehicle variance
+
+The first vehicle uses five litres over 100 km and the second five over 50 km, against a baseline of six litres per 100 km. The overall excess is one litre; the positive-only excess is two litres because the first vehicle is below baseline.
+
+| Measurement | Result | Report field |
+| --- | --- | --- |
+| Core excess consumption | `1.0` | `excess_liters` |
+| Positive variance in the illustrative model | `2.0` | `engineering_analysis.avoidable_liters` |
+| Vehicle-level distance and baseline estimates | 2 items (see full report) | `engineering_analysis.vehicles` |
+
+`baseline_l_per_100km` gives the comparison target; each trip specifies a vehicle, distance in km and litres.
+
+Fixture: [`examples/scenario.json`](examples/scenario.json). Fields — `baseline_l_per_100km`: integer; `trips`: array (2 items; object).
+
+## Use distance as the denominator
 
 The analysis aggregates trip distance and fuel, then calculates litres per 100 km. The budget module groups trips by vehicle, estimates the baseline fuel requirement for that distance and reports deviations and positive excess consumption.
+
+The weighted fleet figure is based on total fuel and distance rather than averaging trip ratios. Grouped variance shows surplus and deficit separately instead of allowing a good trip to erase a costly one.
 
 ### Vehicle fuel variance
 
@@ -28,133 +44,76 @@ flowchart LR
     I --> J
 ```
 
-## Getting started
+## Interpretation limits
 
-**Requirements:** Python 3.12 (CI version). The repository has no third-party package installation step.
+Driving conditions and vehicle characteristics are not controlled. Excess is a comparison with an assumed baseline, not a guaranteed achievable reduction.
+
+## Repeat the experiment
+
+**Runtime:** Python 3.12; no external Python packages required.
 
 ```sh
 git clone https://github.com/Ykpern/fuel-efficiency.git
 cd fuel-efficiency
-```
-
-Run the complete example without starting a server:
-
-```sh
 python report_cli.py --input examples/scenario.json --output report.json
 ```
 
-For the interactive workbench, start the local service:
+The report prints to stdout; `--output` also saves JSON.
+
+## Implementation entry points
+
+| Module | Responsibility | Code entry points |
+| --- | --- | --- |
+| [`fuel_model.py`](fuel_model.py) | Aggregate distance-weighted usage | `analyze` |
+| [`fleet_efficiency.py`](fleet_efficiency.py) | Fleet consumption report (scenario orchestration) | `base_run`, `run` |
+| [`fuel_budget.py`](fuel_budget.py) | Compare against baseline | `analyze` |
+
+## Follow-up experiment
+
+Add a longer trip to one vehicle and check how the weighted fleet efficiency differs from a simple per-trip average.
+
+<details>
+<summary>Run multiple inputs — optional local interfaces</summary>
+
+[`server.py`](server.py) and [`dashboard/`](dashboard/) provide the local editor:
 
 ```sh
 python server.py --port 8000
 ```
 
-Visit <http://127.0.0.1:8000>. The page loads a sample scenario, lets you edit its JSON, sends it to the local workflow and displays the returned report. Use the export feature to save a JSON result.
+Open <http://127.0.0.1:8000>; edit, run and export JSON.
 
-## Input and sample results
-
-`baseline_l_per_100km` gives the comparison target; each trip specifies a vehicle, distance in km and litres.
-
-| Field | Shape in the fixture |
-| --- | --- |
-| `baseline_l_per_100km` | integer |
-| `trips` | array (2 items; object) |
-
-The shipped input in `examples/scenario.json` is reproduced below.
-
-```json
-{
-  "baseline_l_per_100km": 6,
-  "trips": [
-    {
-      "id": "a",
-      "vehicle": "v1",
-      "km": 100,
-      "liters": 5
-    },
-    {
-      "id": "b",
-      "vehicle": "v2",
-      "km": 50,
-      "liters": 5
-    }
-  ]
-}
-```
-
-### What to look for in the report
-
-The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
-
-| Result field | Meaning | Sample result |
-| --- | --- | --- |
-| `excess_liters` | Core excess consumption | `1.0` |
-| `engineering_analysis.avoidable_liters` | Positive variance in the illustrative model | `2.0` |
-| `engineering_analysis.vehicles` | Vehicle-level distance and baseline estimates | 2 items (see full report) |
-
-The `engineering_analysis` section comes from `fuel_budget.py`. It uses the assumptions described in the implementation notes above.
-
-### Experiment
-
-Add a longer trip to one vehicle and check how the weighted fleet efficiency differs from a simple per-trip average.
-
-## Repository map
-
-| File or directory | Responsibility |
-| --- | --- |
-| [`fuel_model.py`](fuel_model.py) | Aggregate distance-weighted usage. |
-| [`fleet_efficiency.py`](fleet_efficiency.py) | Parse the current scenario and assemble the primary and independent reports. |
-| [`fuel_budget.py`](fuel_budget.py) | Compare against baseline. |
-| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
-| `report_cli.py` | Offline JSON entry point, validation and optional atomic report output. |
-| `server.py` | Loopback HTTP API and static workbench assets. |
-| `client.py` | Local HTTP client with JSON responses and structured errors. |
-| `batch_runner.py` / `examples/batch.json` | Bounded concurrent execution and its runnable input. |
-| `dashboard/` | HTML, CSS and JavaScript for the scenario editor and report view. |
-| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
-| `.github/workflows/tests.yml` | CI commands for the repository. |
-
-## Local API and batch execution
-
-The service listens on loopback; it is for development rather than public deployment. While the server is running, the Python client can execute the same scenario through HTTP:
+In another terminal, run the [client](client.py) or [batch runner](batch_runner.py):
 
 ```sh
 python client.py --port 8000 --input examples/scenario.json --output report.json
+python batch_runner.py examples/batch.json --workers 2
 ```
 
-| Method | Endpoint | Behavior |
-| --- | --- | --- |
-| `GET` | `/api/info` | Project title and request-size metadata. |
-| `GET` | `/api/scenario` | Complete sample scenario. |
-| `POST` | `/api/run` | Accept one JSON scenario and return its report. |
-| `POST` | `/api/batch` | Accept `{ "items": [...], "workers": 2 }` and return ordered per-scenario results. |
+- Read: `GET /api/info`, `GET /api/scenario`
+- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`)
+- Batch: ID + scenario per entry; 16 items, 4 workers maximum. Ordered results, isolated failures, successful-input SHA-256 fingerprints.
 
-Example of an equivalent request in PowerShell (with the server running):
+Raw HTTP request in PowerShell:
 
 ```powershell
 curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
 ```
 
-Run several scenarios locally without HTTP:
+These interfaces bind to loopback for local experimentation.
 
-```sh
-python batch_runner.py examples/batch.json --workers 2
-```
+</details>
 
-Each batch entry includes a unique ID and a scenario object. The batch runner accepts up to sixteen scenarios and four workers, preserves input order, isolates invalid entries and includes a SHA-256 fingerprint of each successful input. No report is written unless an output path is explicitly requested.
+## Reproduce the checks
 
-## Tests
-
-The scenario and `fuel_budget.py` tests check sample-specific behavior, the merged report and preservation of the input. Server and client tests make real loopback HTTP requests; the batch tests cover bounded execution, order and failure isolation.
-
-A regression check from [`test_fuel_budget.py`](test_fuel_budget.py) pins the following sample expectations (excerpt):
+[`test_fuel_budget.py`](test_fuel_budget.py) checks the sample invariants, including:
 
 ```python
 self.assertEqual(report['avoidable_liters'], 2)
 self.assertEqual(report['vehicles'][0]['vehicle'], 'v2')
 ```
 
-Run the same standalone test scripts configured in GitHub Actions:
+Commands in [GitHub Actions](.github/workflows/tests.yml):
 
 ```sh
 python test_fuel_model.py
@@ -164,7 +123,3 @@ python test_fuel_budget.py
 python test_client.py
 python test_batch_runner.py
 ```
-
-## Scope and trade-offs
-
-Driving conditions and vehicle characteristics are not controlled. Excess is a comparison with an assumed baseline, not a guaranteed achievable reduction.
