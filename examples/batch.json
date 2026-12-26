@@ -1,0 +1,42 @@
+[
+  {
+    "id": "baseline",
+    "scenario": {
+      "baseline_l_per_100km": 6,
+      "trips": [
+        {
+          "id": "a",
+          "vehicle": "v1",
+          "km": 100,
+          "liters": 5
+        },
+        {
+          "id": "b",
+          "vehicle": "v2",
+          "km": 50,
+          "liters": 5
+        }
+      ]
+    }
+  },
+  {
+    "id": "repeat",
+    "scenario": {
+      "baseline_l_per_100km": 6,
+      "trips": [
+        {
+          "id": "a",
+          "vehicle": "v1",
+          "km": 100,
+          "liters": 5
+        },
+        {
+          "id": "b",
+          "vehicle": "v2",
+          "km": 50,
+          "liters": 5
+        }
+      ]
+    }
+  }
+]
